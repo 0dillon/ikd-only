@@ -1,0 +1,122 @@
+/* Hallmark · shape: app screen · theme: custom (PRD editorial: paper, ink, terracotta) · type: Newsreader + Geist */
+/* critique: the Spot of the Day photograph and serif name carry the home screen; everything else stays quiet */
+/* waive: PRD asks for rating, budget and date lines beside names; set as sentence-case text, never tracked capitals */
+@import "tailwindcss";
+
+@theme {
+  --color-*: initial;
+  --color-surface: #faf9f6;
+  --color-panel: #f1eee7;
+  --color-raised: #fffefc;
+  --color-ink: #111113;
+  --color-muted: #5f5b55;
+  --color-line: #dcd6ca;
+  --color-accent: #d94e2a;
+  --color-accent-strong: #ae3a1b;
+  --color-accent-soft: #fbe8e1;
+  --color-good: #1d6a43;
+  --color-bad: #a1271b;
+  --color-scrim: rgb(17 17 19 / 0.62);
+  --color-clear: transparent;
+
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-newsreader), ui-serif, Georgia, serif;
+}
+
+@layer base {
+  html, body { overflow-x: clip; }
+  body {
+    background: var(--color-surface);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+  }
+  h1, h2, h3 {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.012em;
+    line-height: 1.08;
+    overflow-wrap: break-word;
+    text-wrap: balance;
+    min-width: 0;
+  }
+  button, select, summary, [role="tab"], label[for], input[type="checkbox"], input[type="radio"], input[type="file"] { cursor: pointer; }
+  button:disabled, select:disabled { cursor: not-allowed; }
+  :focus-visible { outline: 2px solid var(--color-accent-strong); outline-offset: 2px; }
+  ::selection { background: var(--color-accent-soft); }
+}
+
+@layer components {
+  .btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem;
+    min-height: 44px; padding: 0 1rem; border: 1px solid var(--color-ink); border-radius: 4px;
+    background: var(--color-surface); color: var(--color-ink);
+    font-size: 0.9rem; font-weight: 500; line-height: 1.1; text-align: center; cursor: pointer;
+    transition: background-color 120ms, color 120ms, transform 120ms;
+  }
+  .btn:hover { background: var(--color-panel); }
+  .btn:active { transform: translateY(1px); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn[aria-busy="true"] { cursor: progress; }
+  .btn[aria-pressed="true"] { background: var(--color-ink); color: var(--color-surface); }
+  .btn-primary { background: var(--color-accent-strong); border-color: var(--color-accent-strong); color: var(--color-raised); }
+  .btn-primary:hover { background: var(--color-ink); border-color: var(--color-ink); }
+  .btn-sm { min-height: 36px; padding: 0 0.75rem; font-size: 0.82rem; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 0.35rem; flex: none;
+    min-height: 36px; padding: 0 0.8rem; border: 1px solid var(--color-line); border-radius: 999px;
+    background: var(--color-raised); color: var(--color-ink); font-size: 0.82rem; white-space: nowrap; cursor: pointer;
+    transition: border-color 120ms, background-color 120ms, color 120ms;
+  }
+  .chip:hover { border-color: var(--color-ink); }
+  .chip[aria-pressed="true"], .chip[aria-current="true"] { background: var(--color-ink); border-color: var(--color-ink); color: var(--color-surface); }
+
+  .tag {
+    display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.15rem 0.5rem;
+    border: 1px solid var(--color-line); border-radius: 4px; font-size: 0.75rem; line-height: 1.5; white-space: nowrap;
+  }
+
+  .field {
+    display: block; width: 100%; min-width: 0; min-height: 44px; padding: 0.6rem 0.75rem;
+    border: 1px solid var(--color-line); border-radius: 4px; background: var(--color-raised);
+    font-size: 1rem; color: var(--color-ink);
+  }
+  .field:hover { border-color: var(--color-muted); }
+  .field:user-invalid { border-color: var(--color-bad); }
+  .field:disabled { background: var(--color-panel); cursor: not-allowed; }
+  .label { display: block; margin-bottom: 0.3rem; font-size: 0.85rem; font-weight: 500; }
+
+  .seg { display: inline-flex; border: 1px solid var(--color-ink); border-radius: 4px; padding: 2px; }
+  .seg > * {
+    display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+    min-height: 36px; padding: 0 0.9rem; border-radius: 2px; font-size: 0.85rem; font-weight: 500; cursor: pointer;
+  }
+  .seg > *:hover { background: var(--color-panel); }
+  .seg > [aria-selected="true"] { background: var(--color-ink); color: var(--color-surface); }
+
+  .card { border: 1px solid var(--color-line); border-radius: 4px; background: var(--color-raised); overflow: hidden; }
+  .card-link { transition: border-color 120ms; cursor: pointer; }
+  .card-link:hover { border-color: var(--color-ink); }
+
+  .rail-scroll { display: flex; gap: 0.75rem; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; padding: 2px; }
+  .rail-scroll > * { scroll-snap-align: start; }
+
+  dialog.sheet {
+    width: min(100%, 30rem); max-width: 100%; max-height: 88dvh; margin: auto auto 0; padding: 0;
+    border: 1px solid var(--color-ink); border-radius: 8px 8px 0 0; background: var(--color-surface); color: var(--color-ink);
+  }
+  dialog.sheet::backdrop { background: var(--color-scrim); }
+  @media (min-width: 640px) { dialog.sheet { margin: auto; border-radius: 8px; } }
+
+  .leaflet-container { font-family: var(--font-sans); background: var(--color-panel); }
+  .ikd-pin {
+    width: 26px; height: 26px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+    background: var(--color-accent); border: 2px solid var(--color-raised); box-shadow: 0 1px 4px var(--color-scrim);
+  }
+  .ikd-pin[data-active="true"] { background: var(--color-ink); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation: none !important; scroll-behavior: auto !important; }
+}
