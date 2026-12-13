@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { LinkupCard } from "@/components/cards";
+import { GoogleMark, ThirdParty } from "@/components/google-attribution";
 import { EventCard } from "@/components/event-card";
 import { ReportButton } from "@/components/report-button";
 import { Reviews } from "@/components/reviews";
@@ -11,6 +12,8 @@ import { AddVibeCheck, SaveButton, VisitBar, WantButton } from "@/components/spo
 import { Empty, Price, Rating, SectionHead } from "@/components/ui";
 import { VIBE_CHECK_FIELDS } from "@/lib/constants";
 import { getDb } from "@/lib/db";
+import { HAS_SUPABASE } from "@/lib/env";
+import { withGoogle } from "@/lib/googlePlaces";
 import { creditFor } from "@/lib/photos";
 
 export async function generateMetadata({ params }: PageProps<"/spots/[slug]">): Promise<Metadata> {
@@ -26,8 +29,14 @@ export async function generateMetadata({ params }: PageProps<"/spots/[slug]">): 
 
 export default async function SpotPage({ params }: PageProps<"/spots/[slug]">) {
   const db = await getDb();
-  const spot = await db.spot((await params).slug);
-  if (!spot) notFound();
+  const listed = await db.spot((await params).slug);
+  if (!listed) notFound();
+  const [spot] = await withGoogle([listed], "full");
+  const google = spot.google ?? null;
+  // A linked spot is found by its place ID, so directions work without stored coordinates.
+  const directions = spot.google_place_id
+    ? `destination=${encodeURIComponent(`${spot.name}, Ikorodu`)}&destination_place_id=${encodeURIComponent(spot.google_place_id)}`
+    : `destination=${spot.lat},${spot.lng}`;
 
   const [notes, interactions, linkups, events] = await Promise.all([
     db.vibeNotes(spot.id), db.interactions(), db.linkupsAt(spot.id), db.events(),
@@ -35,21 +44,26 @@ export default async function SpotPage({ params }: PageProps<"/spots/[slug]">) {
   const mine = interactions.find((i) => i.spot_id === spot.id);
   const here = events.filter((e) => e.spot_id === spot.id);
   const photos = spot.photos.length
-    ? spot.photos.map((src) => ({ src, credit: creditFor(src) }))
-    : spot.google_photos.map((p) => ({ src: `/api/places-photo?name=${encodeURIComponent(p.name)}`, credit: { author: p.author, licence: "via Google", page: "" } }));
+    ? spot.photos.map((src) => ({ src, fromGoogle: false, credit: creditFor(src) }))
+    : (google?.photos ?? []).map((p, i) => ({
+        src: `/api/places-photo?spot=${spot.slug}&i=${i}`,
+        fromGoogle: true,
+        credit: { author: p.author, page: p.authorUrl, licence: "" },
+      }));
 
   return (
     <article className="space-y-8">
       <div>
         {photos.length > 0 && (
           <div className="rail-scroll -mx-4 !snap-mandatory !gap-1 !p-0 sm:mx-0">
-            {photos.map(({ src, credit }, i) => (
+            {photos.map(({ src, fromGoogle, credit }, i) => (
               <figure key={src} className="relative w-[88%] flex-none sm:w-[80%] sm:first:w-full">
                 <img src={src} alt={`${spot.name}, photo ${i + 1} of ${photos.length}`} className="aspect-[4/3] w-full bg-panel object-cover sm:aspect-[16/9] sm:rounded" />
                 {credit && (
                   <figcaption className="mt-1 px-4 text-xs text-muted sm:px-0">
-                    {spot.is_sample ? "Stand-in photograph: " : "Photo: "}
-                    {credit.page ? <a className="underline" href={credit.page}>{credit.author}</a> : credit.author}, {credit.licence}
+                    {spot.is_sample && !HAS_SUPABASE ? "Stand-in photograph: " : "Photo: "}
+                    {credit.page ? <a className="underline" href={credit.page} target="_blank" rel="noopener noreferrer">{credit.author}</a> : credit.author}
+                    {fromGoogle ? <>, via <GoogleMark /></> : `, ${credit.licence}`}
                   </figcaption>
                 )}
               </figure>
@@ -67,9 +81,15 @@ export default async function SpotPage({ params }: PageProps<"/spots/[slug]">) {
             <Rating spot={spot} />
           </p>
           <p className="text-sm text-muted">{spot.address}</p>
-          {spot.hours_text && (
+          {spot.hours_text ? (
             <p className="flex items-center gap-1.5 text-sm"><Clock size={15} aria-hidden /> {spot.hours_text}</p>
-          )}
+          ) : google?.hours.length ? (
+            <details className="text-sm">
+              <summary className="flex items-center gap-1.5"><Clock size={15} aria-hidden /> Opening hours</summary>
+              <ul className="mt-1">{google.hours.map((h) => <li key={h}>{h}</li>)}</ul>
+              <p className="mt-1">Hours via <GoogleMark /><ThirdParty list={google.attributions} /></p>
+            </details>
+          ) : null}
           <ul className="flex flex-wrap gap-1.5">
             {spot.vibes.map((v) => (
               <li key={v}><Link href={`/spots?vibe=${encodeURIComponent(v)}`} className="chip">{v}</Link></li>
@@ -79,7 +99,7 @@ export default async function SpotPage({ params }: PageProps<"/spots/[slug]">) {
             <SaveButton spotId={spot.id} saved={Boolean(mine?.saved)} />
             <ShareButton image={`/api/og/spot/${spot.slug}`} filename={`${spot.slug}.png`} text={`${spot.name} on Outside IKD`} />
           </div>
-          {spot.status === "approved" && <VisitBar spotId={spot.id} lat={spot.lat} lng={spot.lng} mine={mine} />}
+          {spot.status === "approved" && <VisitBar spotId={spot.id} directions={directions} mine={mine} />}
         </header>
       </div>
 
@@ -145,7 +165,7 @@ export default async function SpotPage({ params }: PageProps<"/spots/[slug]">) {
 
       <section>
         <SectionHead title="Reviews" />
-        <Reviews google={spot.google_reviews} notes={notes.flatMap((n) => (n.note ? [{ id: n.id, author: n.author, note: n.note, created_at: n.created_at }] : []))} />
+        <Reviews google={google} notes={notes.flatMap((n) => (n.note ? [{ id: n.id, author: n.author, note: n.note, created_at: n.created_at }] : []))} />
       </section>
 
       <ReportButton type="spot" id={spot.id} label="Report this spot" />

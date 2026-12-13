@@ -89,7 +89,6 @@ function makeDb(store: Store, me: Profile | null) {
     ]);
     return spots.map((s) => ({
       ...s,
-      google_rating: s.google_rating === null ? null : Number(s.google_rating),
       checks: summarise(checks.filter((c) => c.spot_id === s.id)),
       wantCount: want.get(s.id) ?? 0,
       openLinkups: linkups.filter((l) => l.spot_id === s.id && l.status === "open" && new Date(l.starts_at) > new Date()).length,
@@ -154,19 +153,15 @@ function makeDb(store: Store, me: Profile | null) {
     return spot?.status === "approved" ? spot : fail("Pick a spot from the approved list.");
   }
 
-  async function uniqueSlug(name: string) {
+  async function uniqueSlug(name: string, reserved: string[] = []) {
     const base = slugify(name) || "spot";
-    const taken = new Set((await store.list("spots")).map((s) => s.slug));
+    const taken = new Set([...(await store.list("spots")).map((s) => s.slug), ...reserved]);
     let slug = base;
     // Pending rows from other people are invisible here, so add a short suffix for them.
     if (taken.has(slug) || HAS_SUPABASE) slug = `${base}-${crypto.randomUUID().slice(0, 4)}`;
     return slug;
   }
 
-  const blankGoogle = {
-    google_place_id: null, google_rating: null, google_review_count: 0, google_reviews: [],
-    google_photos: [], google_synced_at: null,
-  };
 
   return {
     me,
@@ -179,7 +174,7 @@ function makeDb(store: Store, me: Profile | null) {
     // ---------- spots
     async spots() {
       const list = await viewSpots(await store.list("spots", { status: "approved" }));
-      return list.sort((a, b) => (b.google_rating ?? 0) - (a.google_rating ?? 0) || a.name.localeCompare(b.name));
+      return list.sort((a, b) => (b.sample_rating ?? 0) - (a.sample_rating ?? 0) || a.name.localeCompare(b.name));
     },
     async spot(slug: string) {
       const found = (await store.list("spots", { slug }))[0];
@@ -235,7 +230,7 @@ function makeDb(store: Store, me: Profile | null) {
         id: crypto.randomUUID(), slug: await uniqueSlug(name), name, area,
         address: isLink ? `${area}, Ikorodu` : location, lat, lng, price_tier: price as 1 | 2 | 3, vibes,
         submitter_note: (isLink ? `${why}\n${location}` : why).slice(0, 500),
-        editorial_verdict: null, photos: [], hours_text: null, ...blankGoogle, status: "pending",
+        editorial_verdict: null, photos: [], hours_text: null, google_place_id: null, coords_from_google: false, status: "pending",
         is_spot_of_day: false, spot_of_day_tagline: null, spot_of_day_date: null, is_sample: false, created_by: user.id,
       });
     },
@@ -455,7 +450,47 @@ function makeDb(store: Store, me: Profile | null) {
       const [spots, events, reports] = await Promise.all([
         store.list("spots"), store.list("events"), store.list("reports", { resolved: false }),
       ]);
-      return { spots: spots.sort((a, b) => a.name.localeCompare(b.name)), events: events.filter((e) => e.status === "pending"), reports };
+      const linkups = await store.list("linkups");
+      return { spots: spots.sort((a, b) => a.name.localeCompare(b.name)), events, linkups, reports };
+    },
+
+    /** Adds vetted places as approved spots. Of Google's data only the place ID is kept. */
+    async importSpots(areaInput: unknown, items: unknown) {
+      const user = requireMe();
+      requireAdmin();
+      const area = pickArea(areaInput);
+      if (!Array.isArray(items) || !items.length || items.length > 20) fail("Pick between 1 and 20 places.");
+      const existing = new Set((await store.list("spots")).map((s) => s.google_place_id));
+      const [lat, lng] = AREA_CENTRES[area];
+      const rows: Partial<Spot>[] = [];
+      for (const item of items as Record<string, unknown>[]) {
+        const placeId = text(item.placeId, "Google place ID", 1, 200);
+        const name = text(item.name, "Listing name", 2, 80);
+        if (existing.has(placeId)) fail(`${name} is already listed.`);
+        existing.add(placeId);
+        const price = Number(item.price_tier);
+        if (![1, 2, 3].includes(price)) fail(`Choose a budget for ${name}.`);
+        rows.push({
+          id: crypto.randomUUID(), slug: await uniqueSlug(name, rows.map((r) => r.slug!)), name, area,
+          address: optional(item.address, "Address", 200) ?? `${area}, Ikorodu`, lat, lng, coords_from_google: true,
+          price_tier: price as 1 | 2 | 3,
+          vibes: (Array.isArray(item.vibes) ? item.vibes : []).filter((v) => VIBES.includes(v as never)) as string[],
+          editorial_verdict: text(item.editorial_verdict, `A verdict for ${name}`, 4, 300),
+          google_place_id: placeId, photos: [], hours_text: null, submitter_note: null, status: "approved",
+          is_spot_of_day: false, spot_of_day_tagline: null, spot_of_day_date: null, is_sample: false, created_by: user.id,
+        });
+      }
+      await store.insert("spots", rows);
+      return rows.length;
+    },
+
+    /** Removes placeholder listings. Real linkups held at a placeholder spot go with it. */
+    async clearSampleData(confirmation: unknown) {
+      requireAdmin();
+      if (confirmation !== "DELETE") fail("Type DELETE to confirm.");
+      await store.remove("linkups", { is_sample: true });
+      await store.remove("events", { is_sample: true });
+      await store.remove("spots", { is_sample: true });
     },
     async review(kind: "spots" | "events", id: string, status: "approved" | "rejected") {
       requireAdmin();
@@ -475,11 +510,17 @@ function makeDb(store: Store, me: Profile | null) {
       const lng = Number(input.lng);
       if (!Number.isFinite(lat) || !Number.isFinite(lng)) fail("Latitude and longitude must be numbers.");
       const photos = String(input.photos ?? "").split(/\s+/).filter(Boolean).map((p) => webUrl(p, "Photo link")!);
+      const [spot] = await store.list("spots", { id });
+      if (!spot) fail("That spot no longer exists.");
+      const placeId = optional(input.google_place_id, "Google place ID", 200);
+      // Coordinates the admin typed are ours to keep, so the live Google pin is no longer needed.
+      const moved = lat !== Number(spot.lat) || lng !== Number(spot.lng);
       await store.update("spots", { id }, {
+        name: text(input.name, "Name", 2, 80), coords_from_google: spot.coords_from_google && !moved && placeId !== null,
         address: text(input.address, "Address", 3, 200), lat, lng, photos,
         editorial_verdict: optional(input.editorial_verdict, "Verdict", 300),
         hours_text: optional(input.hours_text, "Hours", 80),
-        google_place_id: optional(input.google_place_id, "Google place ID", 200),
+        google_place_id: placeId,
       });
     },
     async resolveReport(id: string) {

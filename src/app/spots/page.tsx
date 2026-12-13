@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { SpotsExplorer } from "@/components/spots-explorer";
 import { AREAS, VIBES } from "@/lib/constants";
 import { getDb } from "@/lib/db";
+import { withGoogle } from "@/lib/googlePlaces";
 
 export const metadata: Metadata = { title: "Spots" };
 
@@ -12,10 +13,12 @@ export default async function SpotsPage({ searchParams }: PageProps<"/spots">) {
   const db = await getDb();
   const area = all(params.area)[0] ?? "";
   const price = Number(all(params.price)[0] ?? 0);
+  const rating = (s: { google?: { rating: number | null } | null; sample_rating?: number }) => s.google?.rating ?? s.sample_rating ?? 0;
+  const spots = (await withGoogle(await db.spots())).sort((a, b) => rating(b) - rating(a));
 
   return (
     <SpotsExplorer
-      spots={await db.spots()}
+      spots={spots}
       focusSearch={params.focus === "search"}
       initial={{
         q: all(params.q)[0] ?? "",

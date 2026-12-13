@@ -58,4 +58,6 @@ export const reviewSubmission = async (kind: "spots" | "events", id: string, sta
   run((db) => db.review(kind, id, status));
 export const setSpotOfDay = async (spotId: string, tagline: string) => run((db) => db.setSpotOfDay(spotId, tagline));
 export const editSpot = async (id: string, input: Record<string, unknown>) => run((db) => db.editSpot(id, input));
+export const importSpots = async (area: string, items: Record<string, unknown>[]) => run((db) => db.importSpots(area, items));
+export const clearSampleData = async (confirmation: string) => run((db) => db.clearSampleData(confirmation));
 export const resolveReport = async (id: string) => run((db) => db.resolveReport(id));

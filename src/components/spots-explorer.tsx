@@ -5,15 +5,17 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { AREAS, PRICE_LABELS, VIBES } from "@/lib/constants";
+import { GOOGLE_MAPS_KEY } from "@/lib/env";
 import type { SpotView } from "@/lib/types";
 import { SpotCard } from "./cards";
 import { Sheet } from "./sheet";
 import { CheckBadges, Empty, Price, Rating } from "./ui";
 
-const MapView = dynamic(() => import("./map-view"), {
-  ssr: false,
-  loading: () => <div className="h-[26rem] animate-pulse rounded bg-panel" />,
-});
+const loading = () => <div className="h-[26rem] animate-pulse rounded bg-panel" />;
+const MapViewLeaflet = dynamic(() => import("./map-view"), { ssr: false, loading });
+const MapViewGoogle = dynamic(() => import("./map-view-google"), { ssr: false, loading });
+// Google content may only appear beside a Google map.
+const MapView = GOOGLE_MAPS_KEY ? MapViewGoogle : MapViewLeaflet;
 
 export interface Filters {
   q: string;

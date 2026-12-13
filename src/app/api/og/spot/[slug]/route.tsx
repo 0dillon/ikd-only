@@ -11,10 +11,6 @@ export async function GET(_: Request, { params }: RouteContext<"/api/og/spot/[sl
   const [photo, fonts] = await Promise.all([inlineImage(spot.photos[0]), ogFonts()]);
   const credit = photo ? creditFor(spot.photos[0]) : null;
   const line = (spot.is_spot_of_day && spot.spot_of_day_tagline) || spot.editorial_verdict || "";
-  const rating = spot.google_synced_at && spot.google_rating !== null
-    ? `${Number(spot.google_rating).toFixed(1)} from ${spot.google_review_count} Google reviews`
-    : "";
-
   return new ImageResponse(
     (
       <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", background: OG.ink, color: OG.paper, fontFamily: "Geist, NewsreaderExt" }}>
@@ -28,7 +24,6 @@ export async function GET(_: Request, { params }: RouteContext<"/api/og/spot/[sl
           <div style={{ display: "flex", fontFamily: "Newsreader, NewsreaderExt", fontSize: spot.name.length > 18 ? 92 : 118, lineHeight: 1.02, marginTop: 20 }}>{spot.name}</div>
           <div style={{ display: "flex", fontSize: 38, marginTop: 24, color: OG.soft }}>{`${spot.area}, ${PRICE_LABELS[spot.price_tier]}`}</div>
           <div style={{ display: "flex", fontSize: 44, lineHeight: 1.35, marginTop: 36 }}>{line}</div>
-          {rating ? <div style={{ display: "flex", fontSize: 32, marginTop: 28, color: OG.soft }}>{rating}</div> : null}
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end", marginTop: "auto" }}>
             <div style={{ display: "flex", fontFamily: "Newsreader", fontSize: 56 }}>Outside IKD</div>
             {credit ? <div style={{ display: "flex", fontSize: 22, color: OG.soft }}>{`Stand-in photo: ${credit.author}, ${credit.licence}`}</div> : null}

@@ -3,6 +3,7 @@ import { SignIn } from "@/components/auth";
 import { ProfileView } from "@/components/profile-view";
 import { getDb } from "@/lib/db";
 import { HAS_SUPABASE } from "@/lib/env";
+import { withGoogle } from "@/lib/googlePlaces";
 
 export const metadata: Metadata = { title: "Profile" };
 
@@ -19,8 +20,10 @@ export default async function ProfilePage() {
 
   const [spots, interactions, linkups] = await Promise.all([db.spots(), db.interactions(), db.myLinkups()]);
   const where = (field: "saved" | "visited") => spots.filter((s) => interactions.some((i) => i.spot_id === s.id && i[field]));
+  // Only the cards on this page are looked up.
+  const [saved, visited] = await Promise.all([withGoogle(where("saved")), withGoogle(where("visited"))]);
 
   return (
-    <ProfileView me={db.me} isWoman={await db.isWoman()} linkups={linkups} saved={where("saved")} visited={where("visited")} total={spots.length} />
+    <ProfileView me={db.me} isWoman={await db.isWoman()} linkups={linkups} saved={saved} visited={visited} total={spots.length} />
   );
 }

@@ -2,25 +2,29 @@ import { Star } from "lucide-react";
 import Link from "next/link";
 import { PRICE_LABELS, VIBE_CHECK_FIELDS } from "@/lib/constants";
 import type { Spot, VibeSummary } from "@/lib/types";
+import { GoogleMark } from "./google-attribution";
 
 export function Price({ tier }: { tier: number }) {
   return <span aria-label={`Budget ${tier} of 3`}>{PRICE_LABELS[tier]}</span>;
 }
 
-/** Only synced figures are attributed to Google; sample figures say they are samples. */
+/** A live Google rating carries Google's mark; a preview figure says it is a sample. */
 export function Rating({ spot, className = "" }: { spot: Spot; className?: string }) {
-  if (spot.google_rating === null) return null;
-  const source = spot.google_synced_at
-    ? `${spot.google_review_count} Google reviews`
-    : spot.is_sample
-      ? "sample rating"
-      : null;
-  if (!source) return null;
+  const live = spot.google?.rating ?? null;
+  const value = live ?? (spot.is_sample ? (spot.sample_rating ?? null) : null);
+  if (value === null) return null;
   return (
-    <span className={`inline-flex items-center gap-1 ${className}`}>
+    <span className={`inline-flex flex-wrap items-center gap-1 ${className}`}>
       <Star size={14} aria-hidden className="fill-current" />
-      <strong className="font-semibold">{Number(spot.google_rating).toFixed(1)}</strong>
-      <span className="opacity-80">{source}</span>
+      <strong className="font-semibold">{value.toFixed(1)}</strong>
+      {live === null ? (
+        <span className="opacity-80">sample rating</span>
+      ) : (
+        <>
+          <span className="opacity-80">({spot.google!.reviewCount})</span>
+          <GoogleMark />
+        </>
+      )}
     </span>
   );
 }

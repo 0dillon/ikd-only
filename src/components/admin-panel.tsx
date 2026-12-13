@@ -1,11 +1,12 @@
 "use client";
 
-import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { cancelLinkup, editSpot, resolveReport, reviewSubmission, setSpotOfDay } from "@/app/actions";
-import type { EventRow, Report, Spot } from "@/lib/types";
+import type { EventRow, Linkup, Report, Spot } from "@/lib/types";
 import { formatWhen } from "@/lib/time";
 import { ActionError, useAction } from "./auth";
+import { BulkImport } from "./admin-import";
+import { ClearSampleData, Listings, SampleTag } from "./admin-listings";
 import { Empty, SectionHead } from "./ui";
 
 function SpotOfDay({ spots }: { spots: Spot[] }) {
@@ -22,7 +23,7 @@ function SpotOfDay({ spots }: { spots: Spot[] }) {
         <label className="block">
           <span className="label">Spot</span>
           <select className="field" value={id} onChange={(e) => setId(e.target.value)}>
-            {spots.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.area})</option>)}
+            {spots.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.area}){s.is_sample ? " - Sample" : ""}</option>)}
           </select>
         </label>
         <label className="block">
@@ -40,8 +41,8 @@ function SpotOfDay({ spots }: { spots: Spot[] }) {
 function Queue({ spots, events }: { spots: Spot[]; events: EventRow[] }) {
   const { run, pending, error } = useAction();
   const waiting = [
-    ...spots.filter((s) => s.status === "pending").map((s) => ({ kind: "spots" as const, id: s.id, title: s.name, meta: `Spot in ${s.area}`, note: s.submitter_note, image: null as string | null })),
-    ...events.map((e) => ({ kind: "events" as const, id: e.id, title: e.title, meta: `Event, ${formatWhen(e.starts_at)}, ${e.area}, ${e.price_text}, by ${e.host_name}`, note: [e.description, e.custom_location, e.external_rsvp_url].filter(Boolean).join("\n"), image: e.flyer_url })),
+    ...spots.filter((s) => s.status === "pending").map((s) => ({ kind: "spots" as const, id: s.id, title: s.name, sample: s.is_sample, meta: `Spot in ${s.area}`, note: s.submitter_note, image: null as string | null })),
+    ...events.map((e) => ({ kind: "events" as const, id: e.id, title: e.title, sample: e.is_sample, meta: `Event, ${formatWhen(e.starts_at)}, ${e.area}, ${e.price_text}, by ${e.host_name}`, note: [e.description, e.custom_location, e.external_rsvp_url].filter(Boolean).join("\n"), image: e.flyer_url })),
   ];
 
   return (
@@ -54,7 +55,7 @@ function Queue({ spots, events }: { spots: Spot[]; events: EventRow[] }) {
         <ul className="space-y-3">
           {waiting.map((item) => (
             <li key={item.id} className="card space-y-2 p-3">
-              <p className="font-display text-lg font-semibold">{item.title}</p>
+              <p className="font-display text-lg font-semibold">{item.title} {item.sample && <SampleTag />}</p>
               <p className="text-sm text-muted">{item.meta}</p>
               {item.image && <img src={item.image} alt="" className="max-h-48 rounded" />}
               {item.note && <p className="whitespace-pre-line break-all text-sm">{item.note}</p>}
@@ -89,7 +90,7 @@ function SpotEditor({ spots }: { spots: Spot[] }) {
       <label className="block">
         <span className="label">Spot</span>
         <select className="field" value={id} onChange={(e) => { setId(e.target.value); setDone(false); }}>
-          {spots.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.status})</option>)}
+          {spots.map((s) => <option key={s.id} value={s.id}>{s.name} ({s.status}){s.is_sample ? " - Sample" : ""}</option>)}
         </select>
       </label>
       <form
@@ -102,6 +103,7 @@ function SpotEditor({ spots }: { spots: Spot[] }) {
           run(() => editSpot(spot.id, values), () => setDone(true));
         }}
       >
+        {input("name", "Name", spot.name)}
         {input("editorial_verdict", "The Real Verdict", spot.editorial_verdict ?? "")}
         {input("address", "Address", spot.address)}
         {input("hours_text", "Hours", spot.hours_text ?? "")}
@@ -114,64 +116,11 @@ function SpotEditor({ spots }: { spots: Spot[] }) {
           <textarea className="field" name="photos" rows={3} defaultValue={spot.photos.join("\n")} />
         </label>
         {input("google_place_id", "Google place ID", spot.google_place_id ?? "")}
+        {spot.coords_from_google && <p className="text-xs text-muted">Latitude and longitude show the area centre. The map uses the live Google location until you enter your own.</p>}
         <ActionError error={error} />
         {done && <p role="status" className="text-sm text-good">Saved.</p>}
         <button className="btn" disabled={pending}>Save spot</button>
       </form>
-    </section>
-  );
-}
-
-interface Found { placeId: string; name: string; address: string }
-
-function PlacesSync({ spots }: { spots: Spot[] }) {
-  const router = useRouter();
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [query, setQuery] = useState("");
-  const [found, setFound] = useState<Found[]>([]);
-  const linked = spots.filter((s) => s.google_place_id);
-
-  async function call(body: object) {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const response = await fetch("/api/admin/sync-places", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-      const data = await response.json();
-      if (data.results) setFound(data.results);
-      setMessage(data.message ?? data.error ?? null);
-      router.refresh();
-    } catch {
-      setMessage("The request failed. Try again.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <section className="space-y-3">
-      <SectionHead title="Google Places sync" />
-      <p className="text-sm text-muted">{linked.length} spots have a place ID. Each one refreshes at most once a week.</p>
-      <button type="button" className="btn" disabled={busy || !linked.length} onClick={() => call({ action: "sync" })}>Refresh linked spots</button>
-      <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); call({ action: "search", query }); }}>
-        <label className="min-w-0 flex-1">
-          <span className="sr-only">Search Google Places in Ikorodu</span>
-          <input className="field" required placeholder="Search places, e.g. lounge in Agric" value={query} onChange={(e) => setQuery(e.target.value)} />
-        </label>
-        <button className="btn" disabled={busy}>Search</button>
-      </form>
-      <p role="status" className="text-sm">{message}</p>
-      <ul className="space-y-2">
-        {found.map((p) => (
-          <li key={p.placeId} className="flex items-center justify-between gap-3 border-b border-line pb-2 text-sm">
-            <span className="min-w-0">
-              <span className="block font-medium">{p.name}</span>
-              <span className="block text-muted">{p.address}</span>
-            </span>
-            <button type="button" className="btn btn-sm" disabled={busy} onClick={() => call({ action: "import", placeId: p.placeId })}>Import</button>
-          </li>
-        ))}
-      </ul>
     </section>
   );
 }
@@ -208,16 +157,20 @@ function Reports({ reports }: { reports: Report[] }) {
   );
 }
 
-export function AdminPanel({ spots, events, reports }: { spots: Spot[]; events: EventRow[]; reports: Report[] }) {
+export function AdminPanel({ spots, events, linkups, reports, placesKey, mapsKey }: {
+  spots: Spot[]; events: EventRow[]; linkups: Linkup[]; reports: Report[]; placesKey: boolean; mapsKey: boolean;
+}) {
   const approved = spots.filter((s) => s.status === "approved");
   return (
     <div className="space-y-10">
       <h1 className="text-4xl">Admin</h1>
-      <Queue spots={spots} events={events} />
+      <Queue spots={spots} events={events.filter((e) => e.status === "pending")} />
       <Reports reports={reports} />
-      <SpotOfDay spots={approved} />
-      <SpotEditor spots={spots} />
-      <PlacesSync spots={spots} />
+      {approved.length > 0 && <SpotOfDay key={`day-${approved.length}`} spots={approved} />}
+      <BulkImport placesKey={placesKey} mapsKey={mapsKey} />
+      <SpotEditor key={`edit-${spots.length}`} spots={spots} />
+      <Listings spots={spots} events={events} linkups={linkups} />
+      <ClearSampleData spots={spots} events={events} linkups={linkups} />
     </div>
   );
 }

@@ -33,7 +33,7 @@ export function WantButton({ spotId, want, count }: { spotId: string; want: bool
   );
 }
 
-export function VisitBar({ spotId, lat, lng, mine }: { spotId: string; lat: number; lng: number; mine?: SpotInteraction }) {
+export function VisitBar({ spotId, directions, mine }: { spotId: string; directions: string; mine?: SpotInteraction }) {
   const { run, pending, error } = useAction();
   const [drawer, setDrawer] = useState(false);
   const visited = Boolean(mine?.visited);
@@ -41,7 +41,7 @@ export function VisitBar({ spotId, lat, lng, mine }: { spotId: string; lat: numb
   return (
     <div className="space-y-1">
       <div className="grid grid-cols-2 gap-2">
-        <a className="btn" href={`https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`} target="_blank" rel="noopener noreferrer">
+        <a className="btn" href={`https://www.google.com/maps/dir/?api=1&${directions}`} target="_blank" rel="noopener noreferrer">
           <Navigation size={16} aria-hidden /> Directions
         </a>
         <button

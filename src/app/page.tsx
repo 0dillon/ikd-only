@@ -6,13 +6,16 @@ import { ShareButton } from "@/components/share-button";
 import { Empty, Price, Rating, SectionHead } from "@/components/ui";
 import { HOME_VIBES } from "@/lib/constants";
 import { getDb } from "@/lib/db";
+import { HAS_SUPABASE } from "@/lib/env";
+import { withGoogle } from "@/lib/googlePlaces";
 import { creditFor } from "@/lib/photos";
 import { formatDay } from "@/lib/time";
 
 export default async function Discover() {
   const db = await getDb();
   const [spots, events, linkups] = await Promise.all([db.spots(), db.events(), db.upcomingLinkups()]);
-  const hero = spots.find((s) => s.is_spot_of_day) ?? spots[0];
+  const pick = spots.find((s) => s.is_spot_of_day) ?? spots[0];
+  const [hero] = pick ? await withGoogle([pick]) : [];
   const open = linkups.filter((l) => l.status === "open").slice(0, 3);
   const credit = hero?.photos[0] ? creditFor(hero.photos[0]) : null;
 
@@ -20,7 +23,7 @@ export default async function Discover() {
     <div className="space-y-10">
       {hero ? (
         <section aria-labelledby="sotd">
-          <div className="relative -mx-4 flex min-h-[29rem] flex-col justify-end overflow-hidden bg-ink text-raised sm:mx-0 sm:rounded lg:min-h-[31rem]">
+          <div className="on-dark relative -mx-4 flex min-h-[29rem] flex-col justify-end overflow-hidden bg-ink text-raised sm:mx-0 sm:rounded lg:min-h-[31rem]">
             {hero.photos[0] && (
               <img src={hero.photos[0]} alt="" fetchPriority="high" className="absolute inset-0 size-full object-cover" />
             )}
@@ -42,7 +45,7 @@ export default async function Discover() {
           </div>
           {credit && (
             <p className="mt-1.5 text-xs text-muted">
-              Stand-in photograph: <a className="underline" href={credit.page}>{credit.author}</a>, {credit.licence}
+              {HAS_SUPABASE ? "Photograph" : "Stand-in photograph"}: <a className="underline" href={credit.page}>{credit.author}</a>, {credit.licence}
             </p>
           )}
         </section>

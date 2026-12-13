@@ -22,14 +22,30 @@ export interface ProfilePrivate {
 
 export interface GoogleReview {
   author: string;
+  authorUrl: string | null;
+  authorPhoto: string | null;
   rating: number;
   text: string;
   relativeTime: string;
+  /** The review on Google Maps. */
+  url: string | null;
 }
 
 export interface GooglePhoto {
-  name: string;
   author: string;
+  authorUrl: string | null;
+}
+
+/** Live Google Places content. It is attached for one response and never saved. */
+export interface GooglePlace {
+  rating: number | null;
+  reviewCount: number;
+  mapsUri: string | null;
+  attributions: { provider: string; uri: string | null }[];
+  location: { lat: number; lng: number } | null;
+  hours: string[];
+  reviews: GoogleReview[];
+  photos: GooglePhoto[];
 }
 
 export interface Spot {
@@ -46,11 +62,11 @@ export interface Spot {
   photos: string[];
   hours_text: string | null;
   google_place_id: string | null;
-  google_rating: number | null;
-  google_review_count: number;
-  google_reviews: GoogleReview[];
-  google_photos: GooglePhoto[];
-  google_synced_at: string | null;
+  coords_from_google: boolean;
+  /** Invented figures that exist only in preview mode. Not database columns. */
+  sample_rating?: number;
+  sample_rating_count?: number;
+  google?: GooglePlace | null;
   status: ReviewStatus;
   is_spot_of_day: boolean;
   spot_of_day_tagline: string | null;

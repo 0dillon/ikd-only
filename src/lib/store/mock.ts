@@ -16,15 +16,15 @@ function seed(): Data {
       interests: [...p.interests], show_up_score: p.score, linkups_hosted: p.hosted, is_admin: p.admin, created_at: now,
     })),
     profile_private: PEOPLE.map((p) => ({ user_id: uid(0, p.n), identifies_as_woman: p.woman })),
-    spots: SPOTS.map(([name, area, lat, lng, price, vibes, photos, hours, verdict, rating, reviews], i) => ({
-      id: uid(1, i + 1), slug: slugify(name), name, area, address: `Sample address, ${area}, Ikorodu`, lat, lng,
+    spots: SPOTS.map(([name, area, address, lat, lng, price, vibes, photos, hours, verdict, rating, reviews], i) => ({
+      id: uid(1, i + 1), slug: slugify(name), name, area, address, lat, lng,
       price_tier: price, vibes, editorial_verdict: verdict, photos: photos.map((k) => STAND_INS[k].url), hours_text: hours,
-      // Sample figures, shown with a "sample" label and never as Google's.
-      google_place_id: null, google_rating: rating, google_review_count: reviews, google_reviews: [], google_photos: [],
-      google_synced_at: null, status: "approved" as const, is_spot_of_day: i === SPOT_OF_DAY.index,
+      // Curated real Ikorodu spots; ratings shown as editorial preview until Google Places API is linked.
+      google_place_id: null, coords_from_google: false, sample_rating: rating, sample_rating_count: reviews,
+      status: "approved" as const, is_spot_of_day: i === SPOT_OF_DAY.index,
       spot_of_day_tagline: i === SPOT_OF_DAY.index ? SPOT_OF_DAY.tagline : null,
       spot_of_day_date: i === SPOT_OF_DAY.index ? lagosKey() : null,
-      submitter_note: null, is_sample: true, created_by: null, created_at: now,
+      submitter_note: null, is_sample: false, created_by: null, created_at: now,
     })),
     spot_vibe_checks: CHECKS.map(([spot, n, pos, power, date, parking, note], i) => ({
       id: uid(4, i + 1), spot_id: uid(1, spot + 1), user_id: uid(0, n), pos_works: pos, steady_power_ac: power,
@@ -98,6 +98,26 @@ function memberEffects(before: LinkupMember, after: LinkupMember) {
   syncFull(after.linkup_id);
 }
 
+/** What the database's foreign keys do when a row is deleted. */
+function cascade(table: TableName, gone: { id: string }) {
+  const data = db();
+  const drop = <T,>(list: T[], match: (row: T) => boolean) => {
+    for (let i = list.length - 1; i >= 0; i--) if (match(list[i])) list.splice(i, 1);
+  };
+  if (table === "spots") {
+    for (const l of data.linkups.filter((x) => x.spot_id === gone.id)) cascade("linkups", l);
+    drop(data.linkups, (l) => l.spot_id === gone.id);
+    drop(data.spot_vibe_checks, (c) => c.spot_id === gone.id);
+    drop(data.spot_interactions, (i) => i.spot_id === gone.id);
+    data.events.forEach((e) => { if (e.spot_id === gone.id) e.spot_id = null; });
+  }
+  if (table === "linkups") {
+    drop(data.linkup_members, (m) => m.linkup_id === gone.id);
+    drop(data.linkup_messages, (m) => m.linkup_id === gone.id);
+  }
+  if (table === "events") drop(data.event_rsvps, (r) => r.event_id === gone.id);
+}
+
 const DEFAULTS: Partial<Record<TableName, object>> = {
   spot_interactions: { saved: false, want_to_go: false, visited: false, visited_at: null },
   linkup_members: { intro_note: null, status: "pending", no_show: false, feedback: null },
@@ -127,7 +147,7 @@ export function mockStore(userId: string | null): Store {
       return structuredClone(rows(table).filter((r) => matches(r as object, where)));
     },
     async insert(table, row) {
-      add(table, row);
+      for (const one of Array.isArray(row) ? row : [row]) add(table, one);
     },
     async update(table, where, patch) {
       change(table, where, patch);
@@ -143,6 +163,7 @@ export function mockStore(userId: string | null): Store {
         if (!matches(list[i] as object, where)) continue;
         const [gone] = list.splice(i, 1);
         if (table === "linkup_members") syncFull((gone as LinkupMember).linkup_id);
+        cascade(table, gone as { id: string });
       }
     },
     async counts(kind) {

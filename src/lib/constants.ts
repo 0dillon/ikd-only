@@ -50,3 +50,7 @@ export function rankTitle(visited: number, total: number) {
   if (share >= 0.2) return "Agric Regular";
   return "IKD Newcomer";
 }
+
+/** The maps stay inside this box around Ikorodu. */
+export const IKD_BOUNDS = { south: 6.5, west: 3.38, north: 6.72, east: 3.66 };
+export const IKD_MIN_ZOOM = 12;
